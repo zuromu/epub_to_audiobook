@@ -1111,6 +1111,30 @@ class TestEpubParserRegressions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "spine.*gone.*Repair"):
             self.parser.get_parsed_chapters(" ")
 
+    def test_drop_cap_image_alt_joins_the_word(self):
+        self.add_chapter("a", '<body><p><span class="letra"> <img alt="M" src="m.png"/></span>'
+                              "R. BENNET was among the earliest.</p></body>")
+        self.assertEqual(self.parser.get_chapters("|")[0][1], "MR. BENNET was among the earliest.")
+
+    def test_drop_cap_image_alt_keeps_a_quoted_opening(self):
+        self.add_chapter("a", '<body><p><span class="letra"> <img alt="“I" src="i.png"/></span>\n'
+                              "hope, my dear, said Mr. Bennet.</p></body>")
+        self.assertEqual(self.parser.get_chapters("|")[0][1], "“I hope, my dear, said Mr. Bennet.")
+
+    def test_drop_cap_image_without_a_usable_alt_is_still_omitted(self):
+        self.add_chapter("a", '<body><p><span class="letra"> <img alt="" src="e.png"/></span>'
+                              "LIZABETH, when Mr. Darcy gave</p>"
+                              '<p><span class="letra"><img alt="decoration" src="d.png"/></span>'
+                              "ND then</p></body>")
+        self.assertEqual(self.parser.get_chapters("|")[0][1],
+                         "LIZABETH, when Mr. Darcy gave|ND then")
+
+    def test_image_alt_is_not_narrated_outside_a_drop_cap(self):
+        self.add_chapter("a", '<body><p><img alt="M" src="m.png"/>R. BENNET</p>'
+                              '<figure><img alt="Z" src="pic.png"/></figure></body>')
+        text = self.parser.get_chapters("|")[0][1]
+        self.assertEqual(text, "R. BENNET")
+
 
 class TestMissingAssets(unittest.TestCase):
     def setUp(self):

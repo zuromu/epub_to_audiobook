@@ -107,6 +107,47 @@ def _illustration_captions(body):
                 yield node
 
 
+_DROP_CAP_CLASSES = {"letra", "dropcap", "drop-cap", "drop_cap", "initial",
+                     "first-letter", "firstletter"}
+_QUOTE_CHARS = "“”\"'‘’「」『』„‟"
+
+
+def _drop_cap_alt(tag: Tag) -> str | None:
+    """The letter an image-only drop cap stands for, or None.
+
+    Some producers (Gutenberg's ``.letra`` spans, for one) set the first
+    letter of a chapter as an image whose alt text is that letter, sometimes
+    with an opening quote. Only a single upper-case letter is recovered, only
+    inside a drop-cap container, and only when the prose after it continues
+    the word in capitals (or the alt itself opens a quotation), so
+    illustration and decoration alt text is never narrated.
+    """
+    if tag.name != "img":
+        return None
+    alt = (tag.get("alt") or "").strip()
+    letter = alt.strip(_QUOTE_CHARS)
+    if len(letter) != 1 or not letter.isalpha() or not letter.isupper():
+        return None
+    classes = set()
+    for node in [tag, *tag.parents]:
+        value = node.get("class") or ""
+        # The XML parser keeps class as one string; the HTML parser splits it.
+        classes.update(name.lower() for name in (value.split() if isinstance(value, str) else value))
+    if not classes & _DROP_CAP_CLASSES:
+        return None
+    following = ""
+    for node in tag.next_elements:
+        if type(node) in (NavigableString, CData):
+            if str(node).strip():
+                following = str(node).strip()
+                break
+        elif isinstance(node, Tag) and (node.name == "br" or node.name in _BLOCK_TAGS):
+            break
+    if not following[:1].isupper() and alt[0] not in _QUOTE_CHARS:
+        return None
+    return alt
+
+
 def _strip_url(match: re.Match[str]) -> str:
     url = match[0]
     end = len(url)
@@ -648,6 +689,11 @@ class EpubBookParser(BaseBookParser):
                 ):
                     excluded.update(_names(tag))
                     excluded.update(_anchor_names(tag))
+                elif drop_cap := _drop_cap_alt(tag):
+                    # An image-only drop cap keeps its letter; every other
+                    # image is dropped below so its alt text is never read.
+                    tag.replace_with(drop_cap)
+                    continue
                 elif not (
                     tag.name in ("head", "title", "style", "script", "noscript")
                     or tag.name == "svg" and not any(
