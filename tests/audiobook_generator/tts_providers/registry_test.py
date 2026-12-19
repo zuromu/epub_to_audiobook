@@ -77,6 +77,20 @@ class RegistryTests(unittest.TestCase):
             registry.get_provider_spec("custom")
         self.assertTrue(registry.get_provider_spec("gemini").is_builtin)
 
+    def test_piper_voice_discovery_returns_usable_model_names(self):
+        from audiobook_generator.tts_providers import piper_tts_provider as piper
+
+        config = GeneralConfig(None)
+        config.language = "en-US"
+        voices = registry.get_provider_spec("piper").list_voices(config)
+        identifiers = [voice["id"] for voice in voices]
+        self.assertIn("en_US-libritts_r-medium", identifiers)
+        for identifier in identifiers:
+            language, voice, quality = identifier.split("-")
+            self.assertEqual(language, "en_US")
+            self.assertIn(voice, piper.get_piper_supported_voices(language))
+            self.assertIn(quality, piper.get_piper_supported_qualities(language, voice))
+
     def test_legacy_cost_bridge(self):
         provider = Mock()
         provider.is_free.return_value = True

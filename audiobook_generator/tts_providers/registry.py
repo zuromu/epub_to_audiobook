@@ -54,7 +54,7 @@ def _builtin(name, display, formats, options, *, dynamic=False):
             return provider.list_openai_compatible_voices(config)
         if name == "piper":
             language = (config.language or "en-US").replace("-", "_")
-            names = provider.get_piper_supported_voices(language)
+            names = provider.get_piper_supported_models(language)
         else:
             prefix = "edge_tts" if name == "edge" else name
             names = getattr(provider, f"get_{prefix}_supported_voices")()
