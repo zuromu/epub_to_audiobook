@@ -1,7 +1,9 @@
 """Local audio tool checks for diagnostics and planned conversions."""
 
 import subprocess
+import wave
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from audiobook_generator.core.audio_io import (
     HEADERLESS_FORMATS,
@@ -33,6 +35,28 @@ def checked_available(tool, cancel_event):
     ready = available(tool)
     check_cancelled(cancel_event)
     return ready
+
+
+def probe_supported() -> bool:
+    """Whether ffprobe accepts the packet_side_data query used for audio probing.
+
+    Old FFmpeg builds pass the presence check but reject the query during
+    conversion, so the doctor probes a tiny WAV with the real command.
+    """
+    from audiobook_generator.core.audio_io import probe_audio_stream
+
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "probe.wav"
+        with wave.open(str(path), "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(8000)
+            wav.writeframes(b"\0\0" * 800)
+        try:
+            probe_audio_stream(str(path), timeout=10)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return False
+    return True
 
 
 def require_tools(job, chapters):

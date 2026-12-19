@@ -46,6 +46,9 @@ def _doctor(as_json: bool) -> int:
         "ok": sys.version_info[:3] >= minimum,
     }
     tools = {name: audio_tools.available(name) for name in audio_tools.TOOLS}
+    unsupported = tools["ffprobe"] and not audio_tools.probe_supported()
+    if unsupported:
+        tools["ffprobe"] = False
     ok = python["ok"] and all(tools.values())
     if as_json:
         print(json.dumps(dict(ok=ok, python=python, **tools), allow_nan=False))
@@ -55,7 +58,9 @@ def _doctor(as_json: bool) -> int:
             print(f"Install Python {python['minimum']} or newer.")
         for name, ready in tools.items():
             print(f"{name}: {'OK' if ready else 'unavailable'}")
-        if not all(tools.values()):
+        if unsupported:
+            print("ffprobe cannot probe audio (packet_side_data). Update FFmpeg.")
+        elif not all(tools.values()):
             print(audio_tools.INSTALL_HINT)
     return EXIT_OK if ok else EXIT_FAILURE
 

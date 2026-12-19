@@ -151,7 +151,8 @@ class TestHandleArgs(unittest.TestCase):
     @patch.dict(os.environ, clear=True)
     @patch("audiobook_generator.cli.AudiobookGenerator")
     @patch("subprocess.run")
-    def test_doctor_json(self, run, generator):
+    @patch("audiobook_generator.cli.audio_tools.probe_supported", return_value=True)
+    def test_doctor_json(self, probe, run, generator):
         run.return_value.returncode = 0
         with patch("sys.argv", ["program", "--json", "--doctor"]), patch("sys.stdout", new_callable=io.StringIO) as out:
             self.assertEqual(main(), 0)
@@ -162,6 +163,18 @@ class TestHandleArgs(unittest.TestCase):
         generator.assert_not_called()
         self.assertEqual([c.args[0] for c in run.call_args_list], [["ffmpeg", "-version"], ["ffprobe", "-version"]])
         self.assertTrue(all(c.kwargs["timeout"] == 5 for c in run.call_args_list))
+
+    @patch("audiobook_generator.core.audio_io.probe_audio_stream",
+           side_effect=subprocess.CalledProcessError(
+               1, "ffprobe", stderr="No match for section 'packet_side_data'"))
+    @patch("subprocess.run")
+    def test_doctor_rejects_ffprobe_without_packet_side_data(self, run, probe):
+        run.return_value.returncode = 0
+        with patch("sys.argv", ["program", "--json", "--doctor"]), patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(main(), 1)
+        data = json.loads(out.getvalue())
+        self.assertFalse(data["ok"])
+        self.assertFalse(data["ffprobe"])
 
     @patch("audiobook_generator.cli.get_supported_tts_providers", side_effect=AssertionError)
     @patch("sys.version_info", (3, 11, 4))
