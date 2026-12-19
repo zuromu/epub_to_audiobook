@@ -281,9 +281,31 @@ class TestConversionService(unittest.TestCase):
 
         result = self.service.inspect_book(self.config)
 
-        self.assertEqual(result.chapters[0].text_preview, "\n\n".join(paragraphs)[:200])
-        self.assertEqual(result.total_chars, len(text))
-        self.metadata_provider.estimate_cost.assert_called_once_with(len(text))
+        expected = "\n\n".join(paragraphs)
+        self.assertEqual(result.chapters[0].text_preview, expected[:200])
+        self.assertEqual(result.total_chars, len(expected))
+        self.metadata_provider.estimate_cost.assert_called_once_with(len(expected))
+
+    def test_pause_markers_are_not_exported_or_counted(self):
+        paragraphs = ("CHAPTER I.", "Literal @BRK# here.", "Last paragraph.")
+        text = MarkedText(paragraphs)
+        expected = "\n\n".join(paragraphs)
+        self.parser.get_chapters.return_value = [("Marked", text)]
+        self.metadata_provider.get_break_string.return_value = " @BRK#"
+        self.provider_factory.side_effect = lambda _: self.metadata_provider
+        self.config.output_text = self.config.preview = True
+
+        inspection = self.service.inspect_book(self.config)
+
+        self.assertEqual(inspection.chapters[0].char_count, len(expected))
+        self.assertEqual(inspection.total_chars, len(expected))
+        self.metadata_provider.estimate_cost.assert_called_once_with(len(expected))
+
+        result = self.service.convert(self.config, chapter_indices=[1])
+
+        self.assertEqual(result.completed_chapters, [1])
+        self.assertEqual(next(self.output.glob("*.txt")).read_text(), expected)
+
 
     def test_language_hints_never_override_voice_or_pricing(self):
         self.provider_factory.side_effect = lambda _: self.metadata_provider

@@ -51,7 +51,7 @@ from audiobook_generator.utils.filename_sanitizer import (
     make_safe_filename,
     plan_chapter_paths,
 )
-from audiobook_generator.utils.pauses import MarkedText
+from audiobook_generator.utils.pauses import plain_text
 
 logger = logging.getLogger(__name__)
 
@@ -77,20 +77,7 @@ def _ext_for_mime(mime: str) -> str:
 
 
 def _text_preview(text: str, limit: int = 200) -> str:
-    if not isinstance(text, MarkedText):
-        return text[:limit]
-
-    separator = "\n\n"
-    parts = []
-    length = 0
-    for paragraph in text.paragraphs:
-        if parts:
-            length += len(separator)
-        parts.append(paragraph[:limit])
-        length += len(paragraph)
-        if length >= limit:
-            break
-    return separator.join(parts)[:limit]
+    return plain_text(text)[:limit]
 
 
 @dataclass
@@ -180,7 +167,7 @@ def _process_chapter(
 ) -> tuple[str, str | None]:
     if config.output_text:
         with stage_atomic_output(paths.text) as staged:
-            staged.write_text(text, encoding="utf-8")
+            staged.write_text(plain_text(text), encoding="utf-8")
         if on_text is not None:
             on_text(paths.text)
     if config.preview:
@@ -376,7 +363,7 @@ class ConversionService:
         for idx in indices:
             chapter = chapters[idx - 1]
             title, text = chapter.display_title, chapter.text
-            chapter_info.append(ChapterInfo(idx, title, len(text), _text_preview(text)))
+            chapter_info.append(ChapterInfo(idx, title, len(plain_text(text)), _text_preview(text)))
         total_chars = sum(chapter.char_count for chapter in chapter_info)
         billable = sum(ch.char_count for ch in chapter_info if ch.idx not in skipped)
         estimate = getattr(provider, "get_cost_estimate", lambda _: None)(billable)
@@ -579,9 +566,10 @@ class ConversionService:
                 completed_count += 1
                 if not config.preview:
                     if not skip:
-                        remaining_chars -= len(text)
+                        plain_length = len(plain_text(text))
+                        remaining_chars -= plain_length
                         if error is None:
-                            generated += len(text)
+                            generated += plain_length
                     _log_progress(idx, len(result.output_files), len(indices), generated, billable,
                                   remaining_chars, monotonic() - started)
                 emit(event_type, chapter_idx=idx, chapter_title=title, output_file=output_file, error=error,

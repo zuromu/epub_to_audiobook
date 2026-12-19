@@ -12,6 +12,13 @@ class MarkedText(str):
         return value
 
 
+def plain_text(text: str) -> str:
+    """The book text without the internal pause encoding."""
+    if isinstance(text, MarkedText):
+        return "\n\n".join(text.paragraphs)
+    return text
+
+
 def synthesis_text(text, marker):
     if isinstance(text, MarkedText) and any(marker in p for p in text.paragraphs):
         # A single unused character cannot be cut in half at a chunk boundary.
