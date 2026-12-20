@@ -260,7 +260,10 @@ class EpubBookParser(BaseBookParser):
         return self._convert(self._metadata("creator", "Unknown").translate(_INVISIBLE))
 
     def get_book_language(self) -> str | None:
-        return self._metadata("language", None)
+        # Bilingual EPUBs declare several dc:language entries. Keep every one
+        # so the language hint can warn instead of silently trusting the first.
+        values = [value for value, _ in self.book.get_metadata("DC", "language") if value]
+        return ",".join(dict.fromkeys(values)) or None
 
     def get_book_cover(self) -> CoverImage | None:
         """Return a CoverImage, or None if no cover is found."""

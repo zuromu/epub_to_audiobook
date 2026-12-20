@@ -39,6 +39,18 @@ class BookLanguageTest(unittest.TestCase):
             with self.subTest(tag=tag):
                 self.assertEqual(language.book_language(tag, chapters(HANT, ZH)), (tag, "metadata"))
 
+    def test_multiple_declared_languages_flag_a_bilingual_book(self):
+        for metadata in ("en,zh", "en-US, zh-Hant", "zh; en-GB", ["en", "zh"], " EN_us\nzh "):
+            with self.subTest(metadata=metadata):
+                hint = language.detect_book_language(metadata, chapters(EN))
+                self.assertTrue(hint.mixed)
+                self.assertEqual(hint.source, "metadata")
+                self.assertEqual(hint.language, hint.metadata)
+        # One primary language, unsupported or unknown entries do not warn.
+        for metadata in ("en,en-GB", "zh-CN,zh-TW", "en,fr", "en,not-a-language", "en"):
+            with self.subTest(metadata=metadata):
+                self.assertFalse(language.detect_book_language(metadata, chapters(EN)).mixed)
+
     def test_bilingual_books_keep_the_tag_but_signal_a_choice(self):
         for tag in ("en", "zh-CN", "zh", None):
             for book in (chapters(EN, ZH), chapters((EN + ZH) * 12)):

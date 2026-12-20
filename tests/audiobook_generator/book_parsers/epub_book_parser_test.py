@@ -71,6 +71,26 @@ class TestGetBookParser(unittest.TestCase):
 
         self.assertEqual([title for title, _ in chapters], ["First", "Second"])
 
+    def test_all_declared_languages_are_kept(self):
+        book = epub.EpubBook()
+        book.set_identifier("bilingual")
+        book.set_title("Bilingual")
+        book.set_language("en")
+        book.add_metadata("DC", "language", "zh")
+        chapter = epub.EpubHtml(uid="a", file_name="a.xhtml", content="<h1>One</h1><p>Text.</p>")
+        book.add_item(chapter)
+        book.add_item(epub.EpubNcx())
+        book.add_item(epub.EpubNav())
+        book.spine = [chapter]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bilingual.epub")
+            epub.write_epub(path, book)
+            config = get_azure_config()
+            config.input_file = path
+            config.search_and_replace_file = None
+            self.assertEqual(EpubBookParser(config).get_book_language(), "en,zh")
+
     def test_separate_glued_blocks(self):
         from bs4 import BeautifulSoup
         html = ('<html xmlns="http://www.w3.org/1999/xhtml"><body>'

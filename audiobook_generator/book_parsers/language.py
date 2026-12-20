@@ -34,6 +34,22 @@ def _normalize(metadata) -> str | None:
     return None
 
 
+def _normalize_all(metadata) -> list[str]:
+    """Every declared language, in order, without duplicates."""
+    if isinstance(metadata, (list, tuple)):
+        values = metadata
+    elif isinstance(metadata, str):
+        values = re.split(r"[,;\s]+", metadata)
+    else:
+        return []
+    tags = []
+    for value in values:
+        tag = _normalize(value)
+        if tag and tag not in tags:
+            tags.append(tag)
+    return tags
+
+
 _LICENSE = re.compile(r"end of (?:the |this )?project gutenberg ebook|(?:^|full )project gutenberg license", re.I)
 # Exclude generated inline note labels as well as links from the language sample.
 _NON_PROSE = re.compile(
@@ -78,10 +94,15 @@ def _modern_chinese(text):
 
 
 def detect_book_language(metadata, chapters) -> LanguageHint:
-    tag = _normalize(metadata)
+    tags = _normalize_all(metadata)
+    tag = tags[0] if tags else None
     original = LanguageHint(tag, "metadata" if tag else None, tag)
     if tag and tag.split("-")[0] not in ("zh", "en"):
         return original
+    # A book that declares both English and Chinese is bilingual before any
+    # text is read: warn and keep the user's voice rather than picking one.
+    if tag and {"en", "zh"} <= {declared.split("-")[0] for declared in tags}:
+        return LanguageHint(tag, "metadata", tag, mixed=True)
 
     text = _NON_PROSE.sub(" ", "\n".join(_sample(chapters)).replace(BREAK_MARKER, " "))
     letters = kana = hangul = han = 0
