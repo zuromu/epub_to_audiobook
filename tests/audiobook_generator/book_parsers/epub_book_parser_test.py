@@ -622,6 +622,18 @@ class TestEpubParserRegressions(unittest.TestCase):
                          '<div class="caption">Copyright</div><p>Story begins.</p></body>')
         self.assertEqual(self.parser.get_chapters(" "), [("Story begins.", "Sketch Copyright Story begins.")])
 
+    def test_toc_caption_text_is_not_a_chapter_title(self):
+        self.add_chapter("a", '<body><h2><img/><span class="caption">Sketch.</span><br/>CHAPTER II.</h2>'
+                         '<p>Story.</p></body>')
+        self.book.toc = [epub.Link("a.xhtml", "Sketch. CHAPTER II.")]
+        self.assertEqual(self.parser.get_chapters(" ")[0][0], "CHAPTER II.")
+
+    def test_short_caption_does_not_truncate_a_real_title(self):
+        self.add_chapter("a", '<body><h2><img/><span class="caption">5</span><br/>Chapter 5</h2>'
+                         '<p>Story.</p></body>')
+        self.book.toc = [epub.Link("a.xhtml", "Chapter 5")]
+        self.assertEqual(self.parser.get_chapters(" ")[0][0], "Chapter 5")
+
     def test_cjk_breaks_and_spaces(self):
         self.add_chapter("a", "<body><p>甲\r\n乙 あ\nイ。\n字　文<br/>春\n\n夏</p><p>秋</p></body>")
         self.assertEqual(self.parser.get_chapters("|")[0][1], "甲乙 あイ。字　文|春|夏|秋")

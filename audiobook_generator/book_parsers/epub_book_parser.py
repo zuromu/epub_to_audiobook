@@ -164,6 +164,17 @@ def _label(text):
     return " ".join((text or "").translate(_INVISIBLE).replace(BREAK_MARKER, " ").split())
 
 
+def _without_captions(text, captions):
+    """Drop illustration caption text that source TOC and title labels repeat."""
+    label = _label(text)
+    for caption in captions:
+        # Short captions ("5", "The") also occur in real titles; only drop one
+        # that is long enough and makes up a large share of the label.
+        if len(caption) >= 6 and caption in label and len(caption) * 3 >= len(label):
+            label = _label(label.replace(caption, " "))
+    return label
+
+
 def _symbol_only(label):
     return not any(c.isalnum() for c in label)
 
@@ -211,6 +222,7 @@ class _Document:
     empty_anchors: set[str]
     excluded: set[str]
     headings: dict[int, str]
+    captions: tuple[str, ...]
 
 
 @dataclass
@@ -381,6 +393,7 @@ class EpubBookParser(BaseBookParser):
                         return heading
             return "<blank>"
         if self.config.title_mode == "auto":
+            label = _without_captions(label, doc.captions)
             if _effective(label):
                 return label
             opening = []
@@ -416,6 +429,12 @@ class EpubBookParser(BaseBookParser):
 
     def _extract(self, doc, notes):
         captions = {id(t) for tag in doc.captions if tag.parent is not None for t in tag.strings}
+        caption_texts = []
+        for tag in doc.captions:
+            text = _label(tag.get_text(" "))
+            if text and text not in caption_texts:
+                caption_texts.append(text)
+        caption_texts = tuple(caption_texts)
         blocks = []
         anchors = {}
         pending = []
@@ -471,9 +490,11 @@ class EpubBookParser(BaseBookParser):
             if title_node:
                 original = title_node.get_text()
             soup.decompose()
-        return _Document(doc.path, _label(doc.title), _label(original), blocks, anchors, empty_anchors,
+        return _Document(doc.path, _without_captions(doc.title, caption_texts),
+                         _without_captions(original, caption_texts), blocks, anchors, empty_anchors,
                          doc.excluded_ids - anchors.keys(),
-                         {group: _label(" ".join(parts)) for group, parts in headings.items()})
+                         {group: _label(" ".join(parts)) for group, parts in headings.items()},
+                         caption_texts)
 
     def _prose(self, nodes, notes):
         parts = []
